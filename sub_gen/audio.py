@@ -5,8 +5,6 @@ Extracts a 16kHz mono WAV audio file from a video using ffmpeg.
 This is the input format expected by the Whisper model.
 """
 
-import sys
-
 import ffmpeg
 
 
@@ -19,7 +17,7 @@ def extract_audio(video_path: str, audio_path: str) -> None:
         audio_path: Path to the output audio file (.wav).
 
     Raises:
-        SystemExit: Terminates the program if an ffmpeg error occurs.
+        RuntimeError: Raised if ffmpeg fails while extracting audio.
     """
     print(f"🎬 Extracting audio: {video_path}")
 
@@ -36,11 +34,16 @@ def extract_audio(video_path: str, audio_path: str) -> None:
             .overwrite_output()
             .run(quiet=True)
         )
-    except ffmpeg.Error:
-        print("❌ ffmpeg error! Possible causes:")
-        print("   1. ffmpeg is not installed → brew install ffmpeg")
-        print("   2. Video file is corrupted or unsupported")
-        print(f"   3. File not found → {video_path}")
-        sys.exit(1)
+    except ffmpeg.Error as exc:
+        message = [
+            "ffmpeg error! Possible causes:",
+            "1. ffmpeg is not installed -> brew install ffmpeg",
+            "2. Video file is corrupted or unsupported",
+            f"3. File not found -> {video_path}",
+        ]
+        stderr = exc.stderr.decode("utf-8", errors="ignore").strip() if exc.stderr else ""
+        if stderr:
+            message.append(f"ffmpeg stderr: {stderr}")
+        raise RuntimeError("\n".join(message)) from exc
 
     print(f"✅ Audio extracted: {audio_path}")

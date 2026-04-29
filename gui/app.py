@@ -200,6 +200,7 @@ class App(QMainWindow):
     def _on_download_done(self, path: str) -> None:
         self._video_path = path
         self._set_busy(False)
+        self._append_log(f"✅ Download ready for subtitles: {path}")
 
     # ─────────────────── Subtitle ───────────────────
 
@@ -227,11 +228,13 @@ class App(QMainWindow):
 
     def _on_subtitle_done(self, path: str) -> None:
         self._set_busy(False)
+        self._append_log(f"✅ Subtitle generation complete: {path}")
 
     # ─────────────────── Error ───────────────────
 
     def _on_worker_error(self, msg: str) -> None:
         self._set_busy(False)
+        self._append_log(f"❌ {msg}")
 
 
 def run() -> None:

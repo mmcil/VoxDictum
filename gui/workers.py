@@ -32,7 +32,6 @@ class DownloadWorker(QThread):
         try:
             os.makedirs(self.output_dir, exist_ok=True)
             self.log.emit("⬇️  Downloading video...")
-
             downloaded_file = None
 
             def progress_hook(d: dict) -> None:
@@ -56,8 +55,7 @@ class DownloadWorker(QThread):
 
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(self.url, download=True)
-                if not downloaded_file:
-                    downloaded_file = ydl.prepare_filename(info)
+                downloaded_file = self._resolve_downloaded_file(ydl, info, downloaded_file)
 
             self.log.emit(f"✅ Video saved: {downloaded_file}")
             self.finished.emit(downloaded_file)
@@ -65,6 +63,41 @@ class DownloadWorker(QThread):
         except Exception as e:
             self.log.emit(f"❌ Download error: {e}")
             self.error.emit(str(e))
+
+    def _resolve_downloaded_file(
+        self,
+        ydl: yt_dlp.YoutubeDL,
+        info: dict,
+        progress_path: str | None,
+    ) -> str:
+        """Resolves the final playable file path after yt-dlp post-processing."""
+        candidates: list[str] = []
+
+        requested_downloads = info.get("requested_downloads") or []
+        for item in requested_downloads:
+            filepath = item.get("filepath")
+            if filepath:
+                candidates.append(filepath)
+
+        for key in ("filepath", "_filename"):
+            value = info.get(key)
+            if value:
+                candidates.append(value)
+
+        prepared = ydl.prepare_filename(info)
+        if prepared:
+            candidates.append(prepared)
+            candidates.append(str(Path(prepared).with_suffix(".mp4")))
+
+        if progress_path:
+            candidates.append(progress_path)
+            candidates.append(str(Path(progress_path).with_suffix(".mp4")))
+
+        for candidate in candidates:
+            if candidate and os.path.exists(candidate):
+                return candidate
+
+        raise FileNotFoundError("Downloaded video file could not be resolved after yt-dlp processing.")
 
 
 class SubtitleWorker(QThread):
@@ -83,6 +116,9 @@ class SubtitleWorker(QThread):
     def run(self) -> None:
         audio_path = None
         try:
+            if not os.path.isfile(self.video_path):
+                raise FileNotFoundError(f"Video file not found: {self.video_path}")
+
             with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
                 audio_path = tmp.name
 
@@ -117,4 +153,3 @@ class SubtitleWorker(QThread):
         finally:
             if audio_path and os.path.exists(audio_path):
                 os.unlink(audio_path)
-
